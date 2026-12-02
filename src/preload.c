@@ -273,6 +273,21 @@ void *dlsym(void *handle, const char *symbol)
 		 * Maybe we need a fake dlvsym to find these? */
 		if (!orig_dlsym) abort();
 	}
+	/* The real dlsym would take RTLD_NEXT relative to us, not our caller,
+	 * which hands an interposing caller its own symbol back. */
+	struct link_map *l;
+	if (handle == RTLD_NEXT && (l = get_highest_loaded_object_below(__builtin_return_address(0))))
+	{
+		void *ret = NULL;
+		for (l = l->l_next; l && !ret; l = l->l_next)
+		{
+			ElfW(Sym) *found = symbol_lookup_in_object(l, symbol);
+			if (found && found->st_shndx != SHN_UNDEF) ret = sym_to_addr(found);
+		}
+		if (!ret) our_dlerror = "symbol not found (RTLD_NEXT)";
+		if (we_set_flag) __avoid_libdl_calls = 0;
+		return ret;
+	}
 	
 	void *ret = orig_dlsym(handle, symbol);
 	if (we_set_flag) __avoid_libdl_calls = 0;
