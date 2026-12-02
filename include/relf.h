@@ -184,7 +184,7 @@ ElfW(auxv_t) *get_auxv_via_environ(char **environ, void *stackptr, void *stack_u
 	 *   would not be able to find the auxv this way after doing the emptying.
 	 * 
 	 * - The caller also supplies a pointer to the initial stack.
-	 *   any environment pointer which is *greater* than this value
+	 *   any environment pointer which is *not less* than this value
 	 *   will be treated as a pointer into the auxv env, and used
 	 *   as a basis for search. For sanity, we check for any loaded object
 	 *   at a *higher* base address (sometimes the vdso gets loaded here),
@@ -193,7 +193,7 @@ ElfW(auxv_t) *get_auxv_via_environ(char **environ, void *stackptr, void *stack_u
 
 	for (char **p_str = &environ[0]; *p_str; ++p_str)
 	{
-		if (*p_str > (const char*) stackptr && *p_str < (const char *) stack_upper_bound)
+		if (*p_str >= (const char*) stackptr && *p_str < (const char *) stack_upper_bound)
 		{
 			uintptr_t search_addr = (uintptr_t) *p_str;
 			/* We're pointing at chars in an asciiz blob high on the stack. 
