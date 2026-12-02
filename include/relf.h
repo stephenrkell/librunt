@@ -314,7 +314,7 @@ ElfW(auxv_t) *get_auxv_via_libc_stack_end(void)
 	++pos;
 	for (unsigned i = 0; i < nargs; ++i) ++pos;
 	if (!(!*pos)) __assert_fail("null terminator at the end of argv", __FILE__, __LINE__, __func__);
-	while (!*pos) ++pos;
+	++pos; // not 'while': if envp is empty, its terminator is next
 	while (*pos) ++pos; // envp vector
 	while (!*pos) ++pos;
 	ElfW(auxv_t) *auxv = (ElfW(auxv_t) *) pos;
@@ -417,6 +417,17 @@ struct auxv_limits get_auxv_limits(ElfW(auxv_t) *aux_vector_start)
 	 * didn't go around the loop above even once, meaning aux_vector_start - 1 was
 	 * non-null to begin with. */
 	if (!(!*lims.env_vector_terminator)) __assert_fail("found envp terminator", __FILE__, __LINE__, __func__);
+	/* But if envp is empty, the lowest zero is argv's terminator. We can tell
+	 * because below it is a vector of pointers headed by its count. */
+	#define MAX_POSSIBLE_ARGS 4194304
+	uintptr_t *p_word = (uintptr_t*) lims.env_vector_terminator;
+	unsigned nptrs = 0;
+	while (*(p_word - 1) > MAX_POSSIBLE_ARGS)
+	{
+		--p_word;
+		++nptrs;
+	}
+	if (*(p_word - 1) == nptrs) ++lims.env_vector_terminator;
 	lims.env_vector_start = lims.env_vector_terminator;
 	while (*((char**) lims.env_vector_start - 1)) --lims.env_vector_start;
 
@@ -427,7 +438,6 @@ struct auxv_limits get_auxv_limits(ElfW(auxv_t) *aux_vector_start)
 	unsigned nargs = 0;
 	/* To search for the start of the array, we look for an integer that is
 	 * a plausible argument count... which won't look like any pointer we're seeing. */
-	#define MAX_POSSIBLE_ARGS 4194304
 	while (*((uintptr_t*) lims.arg_vector_start - 1) > MAX_POSSIBLE_ARGS)
 	{
 		--lims.arg_vector_start;
