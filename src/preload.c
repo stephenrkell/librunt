@@ -252,6 +252,39 @@ char *dlerror(void)
 	return ret;
 }
 
+/* The real dlsym takes RTLD_NEXT relative to us, not our caller, which would
+ * hand an interposing caller its own symbol back. So we search the objects
+ * after the caller's ourselves, choosing versions as ld.so does for RTLD_NEXT
+ * (version index < 3, else the only non-hidden one). Returns (void*) -1
+ * to leave the lookup to ld.so. */
+static void *dlsym_after(struct link_map *caller, const char *symbol)
+{
+	for (struct link_map *l = caller->l_next; l; l = l->l_next)
+	{
+		if (!symbol_lookup_in_object(l, symbol)) continue;
+		ElfW(Sym) *symtab = get_dynsym_from_dyn(l->l_ld, l->l_addr);
+		unsigned char *strtab = get_dynstr_from_dyn(l->l_ld, l->l_addr);
+		ElfW(Dyn) *versym_ent = dynamic_lookup(l->l_ld, DT_VERSYM);
+		ElfW(Half) *versym = versym_ent ? (ElfW(Half) *) RELF_MAYBE_ADJUST(
+			versym_ent->d_un.d_ptr, l->l_addr) : NULL;
+		unsigned long n = dynamic_symbol_count_from_dyn(l->l_ld, l->l_addr);
+		ElfW(Sym) *versioned = NULL;
+		unsigned nversioned = 0;
+		for (unsigned long i = 1; i < n; ++i)
+		{
+			if (symtab[i].st_shndx == SHN_UNDEF
+					|| 0 != strcmp((char *) strtab + symtab[i].st_name, symbol)) continue;
+			/* FIXME: we can't do TLS, so ld.so does it, relative to us. */
+			if (ELFW_ST_TYPE(symtab[i].st_info) == STT_TLS) return (void*) -1;
+			if (symtab[i].st_value == 0) continue;
+			if (!versym || (versym[i] & 0x7fff) < 3) return sym_to_addr(&symtab[i]);
+			if (!(versym[i] & 0x8000) && nversioned++ == 0) versioned = &symtab[i];
+		}
+		if (nversioned == 1) return sym_to_addr(versioned);
+	}
+	return NULL;
+}
+
 /* Q. How on earth do we wrap dlsym? We need to get the real dlsym using dlsym.
  * A. We use relf.h's fake_dlsym. */
 void *dlsym(void *handle, const char *symbol)
@@ -272,6 +305,19 @@ void *dlsym(void *handle, const char *symbol)
 		 * this is part of our bootstrapping strategy. What's goign on?
 		 * Maybe we need a fake dlvsym to find these? */
 		if (!orig_dlsym) abort();
+	}
+	struct link_map *caller;
+	if (handle == RTLD_NEXT
+			&& NULL != (caller = get_highest_loaded_object_below(__builtin_return_address(0)))
+			&& caller != get_highest_loaded_object_below((void*) &our_dlerror))
+	{
+		void *ret = dlsym_after(caller, symbol);
+		if (ret != (void*) -1)
+		{
+			if (!ret) our_dlerror = "symbol not found";
+			if (we_set_flag) __avoid_libdl_calls = 0;
+			return ret;
+		}
 	}
 	
 	void *ret = orig_dlsym(handle, symbol);
@@ -321,6 +367,7 @@ void *dlvsym(void *handle, const char *symbol, const char *version)
 		orig_dlvsym = dlsym(RTLD_NEXT, "dlvsym");
 		if (!orig_dlvsym) abort();
 	}
+	/* FIXME: RTLD_NEXT is taken relative to us, as it was in dlsym. */
 	void *ret = orig_dlvsym(handle, symbol, version);
 	
 	if (we_set_flag) __avoid_libdl_calls = 0;
