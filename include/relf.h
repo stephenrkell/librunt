@@ -40,7 +40,11 @@ struct _IO_FILE;
 int fprintf(struct _IO_FILE *__restrict stream,  const char *__restrict s, ...);
 int fflush(struct _IO_FILE *);
 #ifndef stderr  /* guard against musl's #definition of stderr */
+#ifdef __cplusplus /* C++ clients have glibc's stdio.h, which declares no const */
+extern struct _IO_FILE *stderr;
+#else
 extern struct _IO_FILE *const stderr;
+#endif
 #endif
 
 /* Not many of our routines do debugging print-out, but one or two do (auxv).
@@ -632,9 +636,9 @@ struct auxv_copy_status copy_and_resize_auxv(
 	size_t in_additional_asciiz_data_nbytes
 )
 {
-	char *dest_start = dest;
+	char *dest_start = (char *) dest;
 	char *dest_end = dest_start + total_bytes_at_dest;
-	char *pos = dest;
+	char *pos = (char *) dest;
 	struct auxv_limits tmp_limits;
 	struct auxv_limits *limits;
 	if (maybe_limits_cached) limits = maybe_limits_cached;
@@ -650,8 +654,8 @@ struct auxv_copy_status copy_and_resize_auxv(
     if ((needed_end_outpos) - pos > BYTES_REMAINING) { \
       debug_printf(0, "ran out of bytes at " # elt " (needed %ld, remaining %ld)\n", (long) ((needed_end_outpos) - pos), (long)(BYTES_REMAINING) ); \
       return (struct auxv_copy_status) { \
-        .last_component_copied = ((elt)-1), \
-        .nbytes_used = pos - dest_start, \
+        .last_component_copied = (enum auxv_component) ((elt)-1), \
+        .nbytes_used = (size_t) (pos - dest_start), \
         .maybe_auxv = out_auxv \
        }; \
     } \
@@ -969,7 +973,7 @@ union proj_auxv { ElfW(Addr) addr; void *ptr; };
 	 */
 	return (struct auxv_copy_status) {
 		.last_component_copied = last_copied,
-		.nbytes_used = pos - dest_start,
+		.nbytes_used = (size_t) (pos - dest_start),
 		.maybe_auxv = out_auxv
 	};
 }
