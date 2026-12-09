@@ -299,8 +299,10 @@ int dladdr(const void *addr, Dl_info *info)
 	
 	if (!orig_dladdr)
 	{
-		if (__avoid_libdl_calls && !we_set_flag) abort();
-		orig_dladdr = dlsym(RTLD_NEXT, "dladdr");
+		/* Fake dlsym, as for dlopen: we may be inside a libdl call,
+		 * e.g. a constructor's first dladdr during dlopen. */
+		orig_dladdr = fake_dlsym(RTLD_NEXT, "dladdr");
+		if (orig_dladdr == (void*) -1) abort();
 		if (!orig_dladdr) abort();
 	}
 	int ret = orig_dladdr(addr, info);
