@@ -256,7 +256,9 @@ char *dlerror(void)
  * hand an interposing caller its own symbol back. So we search the objects
  * after the caller's ourselves, choosing versions as ld.so does for RTLD_NEXT
  * (version index < 3, else the only non-hidden one). Returns (void*) -1
- * to leave the lookup to ld.so. */
+ * to leave the lookup to ld.so, also when no later object has the symbol:
+ * a dlopen()ed caller comes last in the link map, but its scope (which ld.so
+ * searches) also holds the libraries loaded before it, e.g. libc. */
 static void *dlsym_after(struct link_map *caller, const char *symbol)
 {
 	for (struct link_map *l = caller->l_next; l; l = l->l_next)
@@ -282,7 +284,7 @@ static void *dlsym_after(struct link_map *caller, const char *symbol)
 		}
 		if (nversioned == 1) return sym_to_addr(versioned);
 	}
-	return NULL;
+	return (void*) -1;
 }
 
 /* Q. How on earth do we wrap dlsym? We need to get the real dlsym using dlsym.
@@ -314,7 +316,6 @@ void *dlsym(void *handle, const char *symbol)
 		void *ret = dlsym_after(caller, symbol);
 		if (ret != (void*) -1)
 		{
-			if (!ret) our_dlerror = "symbol not found";
 			if (we_set_flag) __avoid_libdl_calls = 0;
 			return ret;
 		}
