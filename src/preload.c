@@ -31,10 +31,11 @@
  * the real libdl... we set it when we're about to call into libdl.
  * So if a client gets control, it knows a libdl call is active and
  * it shouldn't do one reentrantly. And we apply the same rule
- * to ourselves. */
-_Bool __avoid_libdl_calls;
+ * to ourselves. Per thread, as are libdl's errors: another thread's
+ * libdl call must not stop ours, nor take our error. */
+__thread _Bool __avoid_libdl_calls;
 
-static char *our_dlerror;
+static __thread char *our_dlerror;
 static char *call_orig_dlerror(void);
 
 /* We intercept dlopen() so that we can generate a __runt_files_notify_load() call
