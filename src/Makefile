@@ -67,8 +67,8 @@ LDFLAGS += -Wl,-O2 -flto -Bsymbolic-functions -fPIC
 
 # different outputs involve different subgroups of objects
 UTIL_OBJS := util.o
-UNWIND_MACHINE ?= $(shell arch="$$( $(CC) $(CFLAGS) -print-multiarch | sed 's/-.*//' )"; \
-  case "$$arch" in (i386) echo "x86";; (*) echo "$$arch";; esac )
+UNWIND_MACHINE ?= $(shell if $(CC) $(CFLAGS) -dM -E -x c /dev/null | grep -q '__i386__'; \
+  then echo x86; else uname -m; fi )
 ifneq ($(USE_REAL_LIBUNWIND),)
 LDLIBS += -lunwind -lunwind-$(UNWIND_MACHINE)
 CFLAGS += -DUSE_REAL_LIBUNWIND
