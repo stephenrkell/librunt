@@ -471,7 +471,7 @@ struct auxv_limits get_auxv_limits(ElfW(auxv_t) *aux_vector_start)
 	VISIT_ALL_STRINGS(SEEN_POSSIBLE_ASCIIZ_POINTER);
 	/* Now we've done a pass over all strings. We have an upper bound on how many
 	 * distinct page numbers might be touched. But we need to do a pass again, unfortunately. */
-	assert(max_distinct_pages > 0);
+	if (!(max_distinct_pages > 0)) __assert_fail("found some asciiz pages", __FILE__, __LINE__, __func__);
 	unsigned long asciiz_pagenums[max_distinct_pages];
 	unsigned n_pagenums_used = 0;
 	bzero(asciiz_pagenums, max_distinct_pages * sizeof asciiz_pagenums[0]);
@@ -481,7 +481,7 @@ struct auxv_limits get_auxv_limits(ElfW(auxv_t) *aux_vector_start)
   unsigned long first_page_num = ((uintptr_t) (p)) >> LOG_MIN_PAGE_SIZE; \
   unsigned long last_page_num = ((uintptr_t) (((char*)(p)) + 1 + strlen((char*)(p)))) >> LOG_MIN_PAGE_SIZE; \
   do { \
-    assert(n_pagenums_used < max_distinct_pages); \
+    if (!(n_pagenums_used <= max_distinct_pages)) __assert_fail("fewer pagenums than upper bound", __FILE__, __LINE__, __func__); \
     asciiz_pagenums[n_pagenums_used++] = first_page_num++; \
   } while (first_page_num < last_page_num); \
 } while (0)
@@ -656,7 +656,7 @@ struct auxv_copy_status copy_and_resize_auxv(
   } while (0)
 #else
 #define ALIGN_UP_TO(n, elt) do { \
-    assert((uintptr_t) pos % (n) == 0); \
+    if (!((uintptr_t) pos % (n) == 0)) __assert_fail("alignment aligned", __FILE__, __LINE__, __func__); \
 } while (0)
 #endif
 

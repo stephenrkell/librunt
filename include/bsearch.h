@@ -29,10 +29,10 @@
 				} \
 				else lower = mid; \
 			} \
-			assert(proj(lower) LEQ target_proj_val); \
+			if (!(proj(lower) LEQ target_proj_val)) __assert_fail("lower bound is leq", __FILE__, __LINE__, __func__); \
 			/* if we didn't hit the max item, assert the next one is greater */ \
-			assert(lower == base + n - 1 \
-				 || !(proj(lower+1) LEQ target_proj_val)); \
+			if (!(lower == base + n - 1 \
+				 || !(proj(lower+1) LEQ target_proj_val))) __assert_fail("next entry is not leq target", __FILE__, __LINE__, __func__); \
 			/* If all elements are > the target, return NULL */ \
 			ret = (proj(lower) LEQ target_proj_val) ? lower : NULL; \
 		} \
