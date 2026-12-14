@@ -96,10 +96,14 @@ void __delete_file_metadata(struct file_metadata **p)
 	__runt_deinit_file_metadata(*p);
 	__private_free(*p);
 	BIG_LOCK
-	/* Clear both pointers in the pair */
-	bzero((char *)((uintptr_t) p - offsetof(struct lm_pair, fm)), sizeof (struct lm_pair));
-	qsort(lm_pairs, npairs, sizeof lm_pairs[0], compare_lm_pair_by_load_addr);
+	/* Close the gap: the pairs after this one move down, so the array
+	 * stays sorted and holds no null pairs below npairs. */
+	struct lm_pair *pair = (struct lm_pair *)((uintptr_t) p - offsetof(struct lm_pair, fm));
+	unsigned idx = pair - &lm_pairs[0];
+	memmove(&lm_pairs[idx], &lm_pairs[idx + 1],
+		(npairs - idx - 1) * sizeof lm_pairs[0]);
 	--npairs;
+	bzero(&lm_pairs[npairs], sizeof (struct lm_pair));
 	BIG_UNLOCK
 }
 struct file_metadata *__alloc_file_metadata(unsigned nsegs) __attribute__((weak,visibility("protected")));
