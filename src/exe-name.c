@@ -63,19 +63,97 @@ out:
 	else return NULL;
 }
 
+/* See librunt.h, but in short,
+ * "exe" "dynobj" implies (1) must never be the dynamic linker itself, even if invoked chain loader,
+ *                    and (2) must be an ELF file, not myscript.sh or similar.
+ * FIXME: the code below snarfs argv[0] as seen by the dynamic linker.
+ * I'm not sure that's correct!
+ * Also, remember AT_EXECFN... should we be using that? I think this is the
+ * filename argument of execve(), as opposed to its argv[0], so it could be a
+ * script not an ELF. In a chain-loading context we would not see that, but in
+ * others we might! */
 char *get_exe_dynobj_fullname(void) __attribute__((visibility("hidden")));
 char *get_exe_dynobj_fullname(void)
 {
 	static char exe_fullname[4096];
 	static _Bool tried;
-	if (!exe_fullname[0] && !tried)
+	if (!exe_fullname[0] && !tried) // FIXME: this is racy. Local lock?
 	{
+		/* What is "the executable"? We take it to mean the unique executable file
+		 * that the dynamic linker has loaded. That is sometimes, but not always,
+		 * /proc/self/exe, which is the dynobj the kernel loaded at exec time. It's
+		 * "not always" because that might itself be a dynamic linker or chain loader.
+		 * If it is, we want the executable that *that* loads. How can we get it?
+		 *
+		 * It's surprisingly tricky. map_files might be the right interface, if we
+		 * can get hold of a virtual address that we know is in the executable,
+		 * e.g. its l_ld. Is there another way?
+		 *
+		 * Let's poke around in the glibc ld.so sources. We find in dladdr.c...
+
+			static inline void
+			__attribute ((always_inline))
+			determine_info (const ElfW(Addr) addr, struct link_map *match, Dl_info *info,
+			    	struct link_map **mapp, const ElfW(Sym) **symbolp)
+			{
+			  // Now we know what object the address lies in.
+			  info->dli_fname = match->l_name;
+			  info->dli_fbase = (void *) match->l_map_start;
+
+			  // If this is the main program the information is incomplete. 
+			  if (__builtin_expect (match->l_name[0], 'a') == '\0'
+				  && match->l_type == lt_executable)
+				  info->dli_fname = _dl_argv[0];
+
+		 * ... can we get at _dl_argv? YES. It's a symbol in the dynamic symbol table
+		 * of the dynamic linker. So we might imagine doing:
+		 *
+		 * extern char *_dl_argv[] __attribute__((weak));
+		 * if (&_dl_argv) return _dl_argv[0];
+		 *
+		 * but PROBLEM: this doesn't work in a chain load context, because we don't link
+		 * against the ld.so! We're just a statically linked binary floating in the address
+		 * space.
+		 *
+		 * We could find the ld.so's link_map entry and fake_dlsym on it.
+		 * How do we identify the ld.so's link map?
+		 * It's the one with l_addr equal to AT_BASE, if AT_BASE is non-zero.
+		 * Otherwise, "we are the executable" but the dynamic linker adjusts for this...
+		 * A problem with _dl_argv is that it is very sysdep, probably glibc-specific.
+		 * So I suppose we should not be afraid to match against the ld.so name.
+		 * How would we do it otherwise? map_files I suppose.
+		 */
+		struct link_map *ldso_handle = NULL;
+		for (struct link_map *l = find_r_debug()->r_map; l; l = l->l_next)
+		{
+			if (0 == strcmp(l->l_name, __ldso_name)) { ldso_handle = l; break; }
+		}
+		if (ldso_handle)
+		{
+			void *found = fake_dlsym(ldso_handle, "_dl_argv");
+			if (found && found != (void*)-1)
+			{
+				/* *found* points to _dl_argv, which is a char**. So
+				 * "found" is a char***. */
+				strncpy(exe_fullname, (*(char ***) found)[0], sizeof exe_fullname);
+				exe_fullname[sizeof exe_fullname - 1] = '\0';
+				goto out;
+			}
+		}
+		// if we got here, try some other interface
+		// TODO: try map_files before we do /proc/self/exe
+		// TODO: if auxv[AT_BASE] == 0, /proc/self/exe is guaranteed to be wrong
+		//     and so we should abort.
+		// I *think* chain loader cases are no different... a requested chain loader
+		// should work via /proc/self/exe, but not an invoked one.
+
 		int ret __attribute__((unused))
 		 = readlink("/proc/self/exe", exe_fullname, sizeof exe_fullname);
 		errno = 0;
 	}
+out:
 	if (exe_fullname[0]) return exe_fullname;
-	else return NULL;
+	return NULL;
 }
 
 /* better name for the public version */
