@@ -311,7 +311,7 @@ void *dlsym(void *handle, const char *symbol)
 	struct link_map *caller;
 	if (handle == RTLD_NEXT
 			&& NULL != (caller = get_highest_loaded_object_below(__builtin_return_address(0)))
-			&& caller != get_highest_loaded_object_below((void*) &our_dlerror))
+			&& caller != get_highest_loaded_object_below((void*) dlsym_after))
 	{
 		void *ret = dlsym_after(caller, symbol);
 		if (ret != (void*) -1)
