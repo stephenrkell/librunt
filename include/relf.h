@@ -1105,6 +1105,10 @@ struct R_DEBUG_STRUCT_TAG *find_r_debug(void)
 // 		__assert_fail("found r_debug", __FILE__, __LINE__, __func__);
 // 	}
 	if (&_r_debug) return &_r_debug;
+	extern struct R_DEBUG_STRUCT_TAG *__librunt_cached_r_debug
+	    __attribute__((weak,visibility("hidden")));
+	if (&__librunt_cached_r_debug && __librunt_cached_r_debug) return __librunt_cached_r_debug;
+
 /* Suppress wrong GCC warnings about _DYNAMIC never being null. */
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Waddress"
@@ -1131,7 +1135,10 @@ struct R_DEBUG_STRUCT_TAG *find_r_debug(void)
 		write_ulong(found->d_un.d_ptr);
 		write_string("\n");
 #endif
-		return (struct R_DEBUG_STRUCT_TAG *) RELF_MAYBE_ADJUST(found->d_un.d_ptr, guessed_load_addr);
+		struct R_DEBUG_STRUCT_TAG *r = (struct R_DEBUG_STRUCT_TAG *)
+			RELF_MAYBE_ADJUST(found->d_un.d_ptr, guessed_load_addr);
+		if (&__librunt_cached_r_debug) __librunt_cached_r_debug = r;
+		return r;
 	}
 	return NULL;
 }

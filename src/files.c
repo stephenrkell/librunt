@@ -758,3 +758,5 @@ __runt_find_section_boundary(
 	if (out_fm) *out_fm = fm;
 	return (const void*) (fm->l->l_addr + ret);
 }
+
+struct r_debug *__librunt_cached_r_debug __attribute__((visibility("hidden")));
