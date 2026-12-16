@@ -897,7 +897,11 @@ create_elf_tables(struct linux_binprm *bprm, const struct elfhdr *exec,
 	REWRITE_VECTOR(char*, dest_env_vector_start, proj, proj, filter);
 #undef proj
 #undef filter
-#define proj(p_ent) (*(void**)&(p_ent)->a_un.a_val)
+/* We want to reinterpreta_un.a_val as a void* and, most importantly, a void* lvalue.
+ * Casting its address to (void**) creates a strict-aliasing problem. Instead I *think*
+ * we can cast to a union */
+union proj_auxv { ElfW(Addr) addr; void *ptr; };
+#define proj(p_ent) (((union proj_auxv *)&(p_ent)->a_un.a_val)->ptr)
 #define null_proj(p_ent) (p_ent)->a_type
 #define expand_auxv_string_tags(tag) || p_ent->a_type == tag
 #define filter(p_ent) (0 auxv_string_tags(expand_auxv_string_tags))
