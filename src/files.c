@@ -1,6 +1,7 @@
 #define _GNU_SOURCE
 
 struct file_metadata;
+struct link_map;
 /* Used to ensure --wrappability of the relevant symbols i.e.
  * preventing direct self-calls to them.
  * See note on __runt_files_notify_load below. In short, call
@@ -9,6 +10,8 @@ struct file_metadata *(__attribute__((warning("do not call __runt_files_notify_l
 	__runt_files_notify_load)(void *handle, const void *load_site);
 struct file_metadata *(__attribute__((warning("do not call __runt_files_metadata_by_addr from files.c; use __wrap_*")))
  __runt_files_metadata_by_addr)(void *addr);
+struct file_metadata *(__attribute__((warning("do not call __runt_files_create_metadata from files.c; use __wrap_*")))
+	__runt_files_create_metadata)(struct link_map *handle, const void *load_site_if_known);
 
 #include <assert.h>
 #include <sys/types.h>
@@ -367,6 +370,7 @@ static void *get_or_map_extra_file_range_fd_no_phdrs(struct link_map *l, struct 
 	return NULL;
 }
 
+struct file_metadata *__wrap___runt_files_create_metadata(struct link_map *handle, const void *load_site_if_known);
 struct file_metadata *__runt_files_create_metadata(struct link_map *handle, const void *load_site_if_known);
 
 /* IMPORTANT: don't call this directly. We want to be able to wrap it.
@@ -393,7 +397,7 @@ struct file_metadata *__runt_files_notify_load(void *handle, const void *load_si
 		if (load_site && !existing->load_site) existing->load_site = load_site;
 		return existing;
 	}
-	return __runt_files_create_metadata(l, load_site);
+	return __wrap___runt_files_create_metadata(l, load_site);
 }
 /* What's the difference between this and notify_load? Only the
  * better name and the fact that notify_load is explicitly supplying
@@ -404,7 +408,7 @@ struct file_metadata *__runt_files_get_or_create_metadata(struct link_map *l)
 	struct file_metadata *existing = __wrap___runt_files_metadata_by_addr(l->l_ld);
 	if (existing) return existing;
 	/* FIXME: this could be racy. */
-	return __runt_files_create_metadata(l, /* load_site */ NULL);
+	return __wrap___runt_files_create_metadata(l, /* load_site */ NULL);
 }
 
 struct file_metadata *__runt_files_create_metadata(struct link_map *l, const void *load_site_if_known)

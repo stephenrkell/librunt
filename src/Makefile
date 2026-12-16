@@ -133,6 +133,7 @@ librunt_preload.so: librunt_preload.a # dlmalloc.a
 	$(filter-out -flto,$(LDFLAGS)) $(LDLIBS) \
         -Wl,--defsym,__wrap___runt_files_notify_load=__runt_files_notify_load \
         -Wl,--defsym,__wrap___runt_files_metadata_by_addr=__runt_files_metadata_by_addr \
+        -Wl,--defsym,__wrap___runt_files_create_metadata=__runt_files_create_metadata \
 	-Wl,--whole-archive "$$tmparch" -Wl,--no-whole-archive; \
 	status=$$?; echo NOT REALLY rm -f "$$tmparch"; exit "$$status"
 
