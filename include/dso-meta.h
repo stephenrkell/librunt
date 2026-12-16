@@ -69,6 +69,8 @@ struct file_metadata
 
 	char build_id[20]; // contents of .note.gnu.build-id section, if any (else zeroed)
 
+	void *client_data; // this field is available for the client to use
+
 	/* "Starts" are symbols with length (spans).
 	   We don't index symbols that are not spans.
 	   If we see multiple spans covering the same address, we discard one
