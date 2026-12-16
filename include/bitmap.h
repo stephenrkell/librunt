@@ -25,6 +25,10 @@ _Static_assert(BITMAP_WORD_NBITS == ELF_WORD_BITSIZE, "bitmap word size is ELF w
 #define popcount_x_(n) popcount_y_(n)
 #define popcount_word popcount_x_(ELF_WORD_BITSIZE)
 
+#ifndef MIN
+#define MIN(x,y) ((x)<(y)?(x):(y))
+#endif
+
 /* We define both "big-endian" and "little-endian" *bit* orders.
  * These are intended for bitmaps whose elements denote bytes.
  * Big-endian mean the lowest-address bit is the most significant.
@@ -55,6 +59,16 @@ static inline _Bool bitmap_get_b(bitmap_word_t *p_bitmap, unsigned long index)
 static inline void bitmap_set_b(bitmap_word_t *p_bitmap, unsigned long index)
 {
 	p_bitmap[index / BITMAP_WORD_NBITS] |= (1ul << (BITMAP_WORD_NBITS-1-(index % BITMAP_WORD_NBITS)));
+}
+static inline void bitmap_set_range_b(bitmap_word_t *p_bitmap, unsigned long first_index, unsigned long last_index_plus_one)
+{
+	unsigned long i = first_index;
+	while (i < MIN(last_index_plus_one, ROUND_UP(i, BITMAP_WORD_NBITS))) bitmap_set_b(p_bitmap, i++);
+	unsigned nbits_fullwords = ROUND_DOWN(last_index_plus_one - i, BITMAP_WORD_NBITS);
+	assert(nbits_fullwords % BITMAP_WORD_NBITS == 0);
+	memset(p_bitmap + (i / BITMAP_WORD_NBITS), 0xff, nbits_fullwords / 8);
+	i += nbits_fullwords;
+	while (i < last_index_plus_one) bitmap_set_b(p_bitmap, i++);
 }
 static inline void bitmap_clear_b(bitmap_word_t *p_bitmap, unsigned long index)
 {
