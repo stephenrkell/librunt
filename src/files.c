@@ -496,14 +496,46 @@ struct file_metadata *__runt_files_create_metadata(struct link_map *l, const voi
 			// Yes, I think saving it is fair game. It will only become invalid if
 			// the object is unloaded.
 			phdrs = (ElfW(Phdr)*) sinfo.phdrs;
-		} // otherwise warn
-		else debug_printf(0, "no fd for file `%s' and too early to get phdrs via libc\n", l->l_name);
-		// TODO: there's one further trick we could use, just in memory.
-		// If l_addr is mapped (as it is with the vdso) and begins \x7fELF,
-		// try to read the ELF contents directly from memory. We accept this as
-		// correct, rather than just coincidental data, only if we reach the PT_DYNAMIC
-		// at an address that agrees with l_ld. TODO: how to test whether it's mapped?
-		// One approximation is whether it's within the same page as l_ld.
+		}
+		/* There's one further trick we could use, just in memory.
+		 * If l_addr is mapped (as it is with the vdso) and begins \x7fELF,
+		 * try to read the ELF contents directly from memory. We accept this as
+		 * correct, rather than just coincidental data, only if we reach the PT_DYNAMIC
+		 * at an address that agrees with l_ld. TODO: how to test whether it's mapped?
+		 * One approximation is whether it's within the same page as l_ld, i.e. the
+		 * file is "conveniently small" -- this is almost certainly the vdso. */
+		else if (PAGENUM(l->l_addr) == PAGENUM(l->l_ld)
+			&& 0 == memcmp((void*) l->l_addr, "\177ELF", 4)
+			&& ((ElfW(Ehdr) *) l->l_addr)->e_phoff +
+			   ((ElfW(Ehdr) *) l->l_addr)->e_phnum * ((ElfW(Ehdr) *) l->l_addr)->e_phentsize < MIN_PAGE_SIZE)
+		{
+			/* The .dynamic section falls within the first page, which allowed us to
+			 * find the ELF header also knowing it is mapped... and the program
+			 * headers also fall within the first page.
+			 *
+			 * Just check PT_DYNAMIC agrees with l_ld.*/
+			phdrs = (void*)(void*)(l->l_addr + ((ElfW(Ehdr) *) l->l_addr)->e_phoff);
+			sinfo.phnum = ((ElfW(Ehdr) *) l->l_addr)->e_phnum;
+			sinfo.nload = 0;
+			ElfW(Phdr) *phdrs_end = (void*)((uintptr_t) phdrs + sinfo.phnum * ((ElfW(Ehdr) *) l->l_addr)->e_phentsize);
+			int dynamic_idx = -1;
+			unsigned i = 0;
+			for (ElfW(Phdr) *phdr = phdrs; phdr != phdrs_end;
+					++i, phdr = (void*)((uintptr_t) phdr + ((ElfW(Ehdr) *) l->l_addr)->e_phentsize))
+			{
+				if (phdr->p_type == PT_LOAD) ++sinfo.nload;
+				if (phdr->p_type == PT_DYNAMIC) dynamic_idx = i;
+			}
+			if (dynamic_idx != -1 && phdrs[dynamic_idx].p_vaddr != ((uintptr_t) l->l_ld - l->l_addr))
+			{
+				// failed sanity check
+				bzero(&sinfo, sizeof sinfo);
+				debug_printf(0, "near miss: in-memory phdr treatment for file `%s' failed PT_DYNAMIC check\n", l->l_name);
+			}
+			// otherwise we've got the phdrs we need
+			else debug_printf(1, "in-memory phdr treatment for file `%s'\n", l->l_name);
+		}
+		else debug_printf(0, "no fd for file `%s', not conveniently small and too early to get phdrs via libc\n", l->l_name);
 	} // else we will fill in the phdrs below
 	// now we can allocate the metadata structure
 	/* PROBLEM: clients like liballocs want to extend this structure.
