@@ -9,8 +9,8 @@
 #include <stdint.h>
 #include <string.h>
 #include <link.h>
-#include "relf.h"
 #include "librunt_private.h"
+#include "relf.h"
 
 /* TODO: using prctl it is possible to move these, so we should really
  * trap that and update accordingly. Do we need to cache them at all?
