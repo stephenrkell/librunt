@@ -687,7 +687,7 @@ visit_elf_64(unsigned long to_visit, elf_visit_cb_64 *visit_cb, void *visit_arg,
          if (0 == strcmp(&shstrtab[shdrs[i].sh_name], (n))){ shdr = &shdrs[i]; break; } \
        }; shdr; })
 		Elf64_Shdr *build_id_shdr = find_shdr_of_name(".note.gnu.build-id");
-		if (build_id_shdr->sh_type == SHT_NOTE
+		if (build_id_shdr && build_id_shdr->sh_type == SHT_NOTE
 				 && ELF_VISIT_BUILD_ID)
 		{
 			unsigned char *build_id_data = (unsigned char*) get_or_map(build_id_shdr->sh_offset, build_id_shdr->sh_size, get_or_map_arg);
