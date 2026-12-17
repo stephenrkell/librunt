@@ -124,6 +124,8 @@ void __runt_sections_notify_define_section(
 	const ElfW(Shdr) *shdr
 );
 
+char *read_build_id(char *out, size_t sz, int fd, ElfW(Shdr) *build_id_shdr, const char *filename);
+
 #include "bsearch.h"
 
 #endif

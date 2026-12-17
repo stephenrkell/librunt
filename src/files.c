@@ -411,6 +411,26 @@ struct file_metadata *__runt_files_get_or_create_metadata(struct link_map *l)
 	return __wrap___runt_files_create_metadata(l, /* load_site */ NULL);
 }
 
+char *read_build_id(char *out, size_t sz, int fd, ElfW(Shdr) *build_id_shdr, const char *filename)
+{
+	/* The build ID section begins with 16 bytes of identifier. HACK: just skip
+	 * these. We should check they match the GNU marker. FIXME. */
+	if (build_id_shdr->sh_size < 16 + sz)
+	{
+		debug_printf(0, "Ignoring .note.gnu.build-id in '%s' that is less than the expected size (16 + %d bytes)\n",
+			filename, (int) sz);
+		return NULL;
+	}
+	ssize_t ret = pread(fd, out, sz, build_id_shdr->sh_offset + 16);
+	if (ret != (ssize_t) sz)
+	{
+		bzero(out, sz);
+		debug_printf(1, "Failed to read .note.gnu.build-id from '%s'\n", filename);
+		return NULL;
+	}
+	return out;
+}
+
 struct file_metadata *__runt_files_create_metadata(struct link_map *l, const void *load_site_if_known)
 {
 	const char *tmp = dynobj_name_from_dlpi_name(l->l_name,
@@ -624,20 +644,7 @@ struct file_metadata *__runt_files_create_metadata(struct link_map *l, const voi
 				if (meta->shdrs[i].sh_type == SHT_NOTE &&
 					0 == strcmp(".note.gnu.build-id", (char*) &meta->shstrtab[meta->shdrs[i].sh_name]))
 				{
-					/* The build ID section begins with 16 bytes of identifier. HACK: just skip
-					 * these. We should check they match the GNU marker. FIXME. */
-					if (meta->shdrs[i].sh_size < 16 + sizeof meta->build_id)
-					{
-						debug_printf(0, "Ignoring .note.gnu.build-id in '%s' that is less than the expected size (16 + %d bytes)\n",
-							l->l_name, (int) sizeof meta->build_id);
-						break;
-					}
-					ssize_t ret = pread(fd, meta->build_id, sizeof meta->build_id, meta->shdrs[i].sh_offset + 16);
-					if (ret != sizeof meta->build_id)
-					{
-						bzero(meta->build_id, sizeof meta->build_id);
-						debug_printf(1, "Failed to read .note.gnu.build-id from '%s'\n", l->l_name);
-					}
+					read_build_id(meta->build_id, sizeof meta->build_id, fd, &meta->shdrs[i], meta->l->l_name);
 				}
 			}
 		}
