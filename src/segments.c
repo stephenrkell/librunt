@@ -11,9 +11,9 @@
 #include <dlfcn.h>
 #include <limits.h>
 #include <link.h>
-#include "relf.h"
 #include "dso-meta.h"
 #include "librunt_private.h"
+#include "relf.h"
 
 /* static */ _Bool __runt_segments_trying_to_initialize __attribute__((visibility("hidden")));
 #define trying_to_initialize __runt_segments_trying_to_initialize

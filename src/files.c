@@ -28,11 +28,11 @@ struct file_metadata *(__attribute__((warning("do not call __runt_files_create_m
 #include <limits.h>
 #include <link.h>
 #include <sys/mman.h>
-#include "relf.h"
 #include "dso-meta.h"
 #include "vas.h"
 #include "librunt.h"
 #include "librunt_private.h"
+#include "relf.h"
 int fstat(int fd, struct stat *buf);
 
 

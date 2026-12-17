@@ -10,9 +10,9 @@
 #include <stdarg.h>
 #include <link.h>
 #include <errno.h>
-#include "relf.h"
 #include "librunt.h"
 #include "librunt_private.h"
+#include "relf.h"
 
 FILE *stream_err __attribute__((visibility("hidden")));
 

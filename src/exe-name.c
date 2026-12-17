@@ -6,9 +6,9 @@
 #include <stdio.h>
 #include <link.h>
 #include <errno.h>
-#include "relf.h"
 #include "librunt.h"
 #include "librunt_private.h"
+#include "relf.h"
 
 #ifdef _LIBGEN_H
 #error "exe-name.c needs GNU basename() so must not include libgen.h"

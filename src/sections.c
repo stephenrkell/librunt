@@ -11,8 +11,8 @@
 #include <dlfcn.h>
 #include <limits.h>
 #include <link.h>
-#include "relf.h"
 #include "librunt_private.h"
+#include "relf.h"
 #include "dso-meta.h"
 
 static _Bool trying_to_initialize;
