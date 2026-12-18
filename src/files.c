@@ -69,28 +69,18 @@ static pthread_mutex_t mutex = PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP;
 #define BIG_LOCK
 #define BIG_UNLOCK
 #endif
-static int compare_lm_pair_by_load_addr(const void *v1, const void *v2)
-{
-	/* Trick: null pointers always compare *higher*. This is so that if we
-	 * null out an entry and re-sort, we compact to the beginning.
-	 * (But that doesn't mean that a load address of zero compares higher...
-	 * it doesn't.) */
-	const struct lm_pair *p1 = v1;
-	const struct lm_pair *p2 = v2;
-	if (p1 == p2) return 0;
-	if (!p1->lm) /* p2 compares higher */ return -1;
-	if (!p2->lm) /* p1 compares higher */ return 1;
-	uintptr_t addr1 = (uintptr_t) p1->lm->l_addr;
-	uintptr_t addr2 = (uintptr_t) p2->lm->l_addr;
-	/* avoid integer truncation issues by just returning -1 or 1 */
-	return (addr1 == addr2) ? 0 : (addr1 < addr2) ? -1 : 1;
-}
 void __insert_file_metadata(struct link_map *lm, struct file_metadata *fm) __attribute__((weak,visibility("protected")));
 void __insert_file_metadata(struct link_map *lm, struct file_metadata *fm)
 {
 	BIG_LOCK
-	lm_pairs[npairs++] = (struct lm_pair) { .lm = lm, .fm = fm };
-	qsort(lm_pairs, npairs, sizeof lm_pairs[0], compare_lm_pair_by_load_addr);
+	/* The pairs are sorted by load address: insert this one in place. */
+	uintptr_t new_addr = (uintptr_t) lm->l_addr;
+	unsigned pos = npairs;
+	while (pos > 0 && (uintptr_t) lm_pairs[pos - 1].lm->l_addr > new_addr) --pos;
+	memmove(&lm_pairs[pos + 1], &lm_pairs[pos],
+		(npairs - pos) * sizeof lm_pairs[0]);
+	lm_pairs[pos] = (struct lm_pair) { .lm = lm, .fm = fm };
+	++npairs;
 	BIG_UNLOCK
 }
 void __delete_file_metadata(struct file_metadata **p) __attribute__((weak,visibility("protected")));
@@ -99,10 +89,14 @@ void __delete_file_metadata(struct file_metadata **p)
 	__runt_deinit_file_metadata(*p);
 	__private_free(*p);
 	BIG_LOCK
-	/* Clear both pointers in the pair */
-	bzero((char *)((uintptr_t) p - offsetof(struct lm_pair, fm)), sizeof (struct lm_pair));
-	qsort(lm_pairs, npairs, sizeof lm_pairs[0], compare_lm_pair_by_load_addr);
+	/* Close the gap: the pairs after this one move down, so the array
+	 * stays sorted and holds no null pairs below npairs. */
+	struct lm_pair *pair = (struct lm_pair *)((uintptr_t) p - offsetof(struct lm_pair, fm));
+	unsigned idx = pair - &lm_pairs[0];
+	memmove(&lm_pairs[idx], &lm_pairs[idx + 1],
+		(npairs - idx - 1) * sizeof lm_pairs[0]);
 	--npairs;
+	bzero(&lm_pairs[npairs], sizeof (struct lm_pair));
 	BIG_UNLOCK
 }
 struct file_metadata *__alloc_file_metadata(unsigned nsegs) __attribute__((weak,visibility("protected")));
