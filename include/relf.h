@@ -370,13 +370,6 @@ struct auxv_limits
 	intptr_t *p_argcount;
 };
 
-/* used with qsort in get_auxv_limits */
-static inline int compare_unsigned_long(const void *p1_as_void, const void *p2_as_void)
-{
-	unsigned long *p1 = (unsigned long *) p1_as_void;
-	unsigned long *p2 = (unsigned long *) p2_as_void;
-	return (*p1 < *p2) ? -1 : (*p1 == *p2) ? 0 : 1;
-}
 #define auxv_ptr_tags(v) \
  v(AT_PHDR) \
  v(AT_BASE) \
@@ -510,8 +503,16 @@ struct auxv_limits get_auxv_limits(ElfW(auxv_t) *aux_vector_start)
   } while (first_page_num < last_page_num); \
 } while (0)
 	VISIT_ALL_STRINGS(ENUMERATE_ASCIIZ_CANDIDATE_PAGES);
-	/* Now we have a big array of page numbers, with many duplicates. Sort it. */
-	qsort(&asciiz_pagenums[0], n_pagenums_used, sizeof asciiz_pagenums[0], compare_unsigned_long);
+	/* Now we have a big array of page numbers, with many duplicates. Sort it.
+	 * Not with qsort: it mallocs for big arrays, and we may be under a malloc hook.
+	 * The strings are mostly in address order, so insertion sort is near-linear. */
+	for (unsigned i = 1; i < n_pagenums_used; ++i)
+	{
+		unsigned long pagenum = asciiz_pagenums[i];
+		unsigned j = i;
+		for (; j > 0 && asciiz_pagenums[j-1] > pagenum; --j) asciiz_pagenums[j] = asciiz_pagenums[j-1];
+		asciiz_pagenums[j] = pagenum;
+	}
 	debug_printf(3, "enumerated %ld (likely highly duplicated) asciiz pages\n", (long) n_pagenums_used);
 	if (n_pagenums_used > 0)
 	{
