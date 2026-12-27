@@ -287,9 +287,10 @@ static inline unsigned long bitmap_count_set_l(bitmap_word_t *p_bitmap, bitmap_w
 {
 	if (end_idx_lt <= start_idx_ge) return 0;
 	bitmap_word_t *p_startword = p_bitmap + (start_idx_ge / BITMAP_WORD_NBITS);
-	bitmap_word_t *p_endword = p_bitmap + ((end_idx_lt + (BITMAP_WORD_NBITS-1) / BITMAP_WORD_NBITS));
+	// the word containing the last bit in the range
+	bitmap_word_t *p_endword = p_bitmap + ((end_idx_lt - 1) / BITMAP_WORD_NBITS);
 	start_idx_ge %= BITMAP_WORD_NBITS;
-	end_idx_lt %= BITMAP_WORD_NBITS;
+	end_idx_lt -= (p_endword - p_bitmap) * BITMAP_WORD_NBITS; // in the range 1..BITMAP_WORD_NBITS
 	if (p_startword >= p_limit) return (unsigned long) -1;
 	if (p_endword >= p_limit) return (unsigned long) -1;
 	unsigned long count = 0;
@@ -301,7 +302,7 @@ static inline unsigned long bitmap_count_set_l(bitmap_word_t *p_bitmap, bitmap_w
 			// only count the higher-addressed (most-significant) 
 			// BITMAP_WORD_NBITS - start_idx_ge
 			// bits.
-			word = (*p_startword) >> (BITMAP_WORD_NBITS - start_idx_ge);
+			word = (*p_startword) >> start_idx_ge;
 		} else word = *p_startword;
 		count += popcount_word(word);
 		++p_startword;
