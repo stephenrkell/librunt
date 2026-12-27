@@ -52,7 +52,8 @@ void __runt_auxv_init(void)
 	 * still Linux-specific and requiring file I/O. */
 	if (!environ && !&__libc_stack_end) abort();
 	if (environ) __aux_vector_start = get_auxv((char **) environ, environ[0]);
-	else __aux_vector_start = get_auxv_via_libc_stack_end();
+	/* An empty environ gives get_auxv nothing to search from. */
+	if (!__aux_vector_start) __aux_vector_start = get_auxv_via_libc_stack_end();
 	if (!__aux_vector_start) return;
 
 	struct auxv_limits lims = get_auxv_limits(__aux_vector_start);
