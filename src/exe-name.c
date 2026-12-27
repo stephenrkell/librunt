@@ -66,12 +66,8 @@ out:
 /* See librunt.h, but in short,
  * "exe" "dynobj" implies (1) must never be the dynamic linker itself, even if invoked chain loader,
  *                    and (2) must be an ELF file, not myscript.sh or similar.
- * FIXME: the code below snarfs argv[0] as seen by the dynamic linker.
- * I'm not sure that's correct!
- * Also, remember AT_EXECFN... should we be using that? I think this is the
- * filename argument of execve(), as opposed to its argv[0], so it could be a
- * script not an ELF. In a chain-loading context we would not see that, but in
- * others we might! */
+ * FIXME: without an auxv, the code below snarfs argv[0] as seen by the dynamic
+ * linker. I'm not sure that's correct! */
 char *get_exe_dynobj_fullname(void) __attribute__((visibility("hidden")));
 char *get_exe_dynobj_fullname(void)
 {
@@ -123,6 +119,20 @@ char *get_exe_dynobj_fullname(void)
 		 * So I suppose we should not be afraid to match against the ld.so name.
 		 * How would we do it otherwise? map_files I suppose.
 		 */
+		ElfW(auxv_t) *p_auxv = get_auxv_via_libc_stack_end();
+		ElfW(auxv_t) *found_base_ent = p_auxv ? auxv_lookup(p_auxv, AT_BASE) : NULL;
+		ElfW(auxv_t) *found_execfn_ent = p_auxv ? auxv_lookup(p_auxv, AT_EXECFN) : NULL;
+		if (found_base_ent && found_base_ent->a_un.a_val != 0) goto proc;
+		if (found_base_ent && found_execfn_ent)
+		{
+			const char *real = realpath_quick((char*) found_execfn_ent->a_un.a_val);
+			if (real)
+			{
+				strncpy(exe_fullname, real, sizeof exe_fullname);
+				exe_fullname[sizeof exe_fullname - 1] = '\0';
+				goto out;
+			}
+		}
 		struct link_map *ldso_handle = NULL;
 		for (struct link_map *l = find_r_debug()->r_map; l; l = l->l_next)
 		{
@@ -147,6 +157,7 @@ char *get_exe_dynobj_fullname(void)
 		// I *think* chain loader cases are no different... a requested chain loader
 		// should work via /proc/self/exe, but not an invoked one.
 
+	proc: ;
 		int ret __attribute__((unused))
 		 = readlink("/proc/self/exe", exe_fullname, sizeof exe_fullname);
 		errno = 0;
