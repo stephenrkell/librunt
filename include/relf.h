@@ -332,13 +332,18 @@ ElfW(auxv_t) *get_auxv_via_libc_stack_end(void)
 	 * of argc on the initial stack. This is a GNUism. */
 	if (!&__libc_stack_end || !__libc_stack_end) return NULL;
 	uintptr_t *pos = (uintptr_t *) __libc_stack_end;
-	unsigned long nargs = *pos;
-	if (!(nargs > 0)) __assert_fail("nargs check", __FILE__, __LINE__, __func__);
+	/* An ld.so run as a command can leave it below the real argc. */
+	if ((uintptr_t) environ >= (uintptr_t) pos) pos = (uintptr_t *) environ;
+	else
+	{
+		unsigned long nargs = *pos;
+		if (!(nargs > 0)) __assert_fail("nargs check", __FILE__, __LINE__, __func__);
 
-	++pos;
-	for (unsigned i = 0; i < nargs; ++i) ++pos;
-	if (!(!*pos)) __assert_fail("null terminator at the end of argv", __FILE__, __LINE__, __func__);
-	++pos; // not 'while': if envp is empty, its terminator is next
+		++pos;
+		for (unsigned i = 0; i < nargs; ++i) ++pos;
+		if (!(!*pos)) __assert_fail("null terminator at the end of argv", __FILE__, __LINE__, __func__);
+		++pos; // not 'while': if envp is empty, its terminator is next
+	}
 	while (*pos) ++pos; // envp vector
 	while (!*pos) ++pos;
 	ElfW(auxv_t) *auxv = (ElfW(auxv_t) *) pos;
