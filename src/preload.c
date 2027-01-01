@@ -41,7 +41,6 @@ static char *call_orig_dlerror(void);
 /* We intercept dlopen() so that we can generate a __runt_files_notify_load() call
  * in those cases where dlopen() actually succeeds and loads a new file (cf.
  * just a RTLD_NOLOAD operation or a call that returns an existing handle). */
-void *(*orig_dlopen)(const char *, int) __attribute__((visibility("hidden")));
 void *dlopen(const char *filename, int flag)
 {
 	_Bool we_set_flag = 0;

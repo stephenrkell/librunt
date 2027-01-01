@@ -61,7 +61,7 @@ Dl_info dladdr_with_cache(const void *addr)
 	}
 	Dl_info info;
 	int ret = dladdr(addr, &info);
-	assert(ret != 0);
+	if (ret == 0) bzero(&info, sizeof info);
 
 	/* always cache the dladdr result */
 #define CACHE_ENTRY(addr, info) \

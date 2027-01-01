@@ -31,6 +31,7 @@ char *get_exe_command_fullname(void)
 			limits = get_auxv_limits(p_auxv);
 			ElfW(auxv_t) *found_base_ent = auxv_lookup(p_auxv, AT_BASE);
 			ElfW(auxv_t) *found_execfn_ent = auxv_lookup(p_auxv, AT_EXECFN);
+			const char *name = NULL;
 			if (found_base_ent && found_base_ent->a_un.a_val == 0)
 			{
 				/* This means the interpreter is masquerading as the
@@ -38,15 +39,16 @@ char *get_exe_command_fullname(void)
 				 * want, is in the argv. Luckily, the ld.so has fixed
 				 * up the argument vector for us. We need to realpath
 				 * it, though. */
-				strncpy(exe_fullname, realpath_quick(limits.arg_vector_start[0]),
-					sizeof exe_fullname);
-				exe_fullname[sizeof exe_fullname - 1] = '\0';
-				goto out;
+				name = limits.arg_vector_start[0];
 			}
-			if (found_execfn_ent)
+			if ((!name || !name[0]) && found_execfn_ent)
 			{
-				strncpy(exe_fullname, realpath_quick((char*) found_execfn_ent->a_un.a_val),
-					sizeof exe_fullname);
+				name = (const char*) found_execfn_ent->a_un.a_val;
+			}
+			if (name && name[0])
+			{
+				const char *real = realpath_quick(name);
+				strncpy(exe_fullname, real ? real : name, sizeof exe_fullname);
 				exe_fullname[sizeof exe_fullname - 1] = '\0';
 				goto out;
 			}
