@@ -31,7 +31,8 @@
  * the real libdl... we set it when we're about to call into libdl.
  * So if a client gets control, it knows a libdl call is active and
  * it shouldn't do one reentrantly. And we apply the same rule
- * to ourselves. */
+ * to ourselves. FIXME: this should be thread-local, although it
+ * is a problem for libsystrap. */
 _Bool __avoid_libdl_calls;
 
 static char *our_dlerror;

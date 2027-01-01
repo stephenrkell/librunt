@@ -81,6 +81,10 @@ extern intptr_t *__auxv_program_argcountp PROTECTED;
 extern void *__program_entry_point PROTECTED;
 extern void *__top_of_initial_stack PROTECTED;
 
+/* We track whether any thread is currently in libdl.
+ * FIXME: should be thread-local; see preload.c. */
+extern _Bool __avoid_libdl_calls PROTECTED;
+
 /* Client code to be compiled in the same DSO as librunt can use our hidden stuff,
  * which is useful for debugging. relf.h conditionally uses this. To do so, check
  * that librunt.h is included before relf.h. */
